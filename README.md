@@ -16,3 +16,17 @@ Technical Stack:
 Language: Python
 
 Core Concepts: HTML parsing, DOM traversal, and automation workflows.
+
+## Despliegue gratuito (GitHub Actions)
+
+El bot corre solo con GitHub Actions (`.github/workflows/bot.yml`), 6 veces al día en hora de México. No necesita servidor.
+
+1. En el repo: **Settings → Secrets and variables → Actions → New repository secret** y agrega:
+   - `TOKEN_TELEGRAM`: token del bot de Telegram
+   - `CHAT_ID`: id del canal/chat
+   - `MATT_TOOL` (opcional)
+2. **Actions → MLBot ofertas → Run workflow** para probarlo a mano.
+
+Las ofertas ya enviadas se guardan en `ya_enviados.json` (el workflow lo actualiza en cada ronda).
+
+Para correrlo localmente en modo continuo: `python main.py` · una sola ronda: `python main.py --once`.
