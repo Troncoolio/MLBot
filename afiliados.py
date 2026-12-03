@@ -1,7 +1,7 @@
 from urllib.parse import urlencode
 import os
 
-MATT_TOOL = os.getenv("MATT_TOOL", "78642436")
+MATT_TOOL = os.getenv("MATT_TOOL") or "78642436"
 MATT_WORD = "caan3223614"
 
 def agregar_afiliado(link):
