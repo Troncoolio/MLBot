@@ -1,3 +1,4 @@
+import html
 import time
 import os
 from playwright.sync_api import sync_playwright
@@ -11,10 +12,17 @@ from logger import logger
 ya_enviados = cargar_enviados()
 
 def crear_browser(p):
-    es_produccion = os.getenv("PRODUCCION") is not None
+    # Headless por defecto (servidores sin pantalla). HEADLESS=0 para ver el navegador.
+    headless = os.getenv("HEADLESS", "1").lower() not in ("0", "false", "no")
+    opciones = {}
+    # Solo usa un Chromium del sistema si se indica explícitamente y existe;
+    # si no, usa el Chromium que instala Playwright.
+    chromium_path = os.getenv("CHROMIUM_PATH")
+    if chromium_path and os.path.exists(chromium_path):
+        opciones["executable_path"] = chromium_path
     browser = p.chromium.launch(
-        executable_path="/usr/bin/chromium-browser",
-        headless=es_produccion,
+        headless=headless,
+        **opciones,
         args=[
             "--no-sandbox",
             "--disable-dev-shm-usage",
@@ -31,9 +39,13 @@ def crear_browser(p):
 def buscar_ofertas():
     ofertas = 0
 
-    with sync_playwright() as p:
-        browser, context = crear_browser(p)  # <- recibe los dos
-        page = context.new_page()  # <- usa context, no browser
+    with sync_playwright() as pw:
+        try:
+            browser, context = crear_browser(pw)
+        except Exception as e:
+            logger.error(f"No se pudo iniciar el navegador: {e}")
+            return ofertas
+        page = context.new_page()
 
         try:
             for pagina in range(1, 6):
@@ -50,9 +62,9 @@ def buscar_ofertas():
                 productos = soup.find_all("div", class_="poly-card")
                 logger.info(f"  Página {pagina}: {len(productos)} productos")
 
-                for p in productos:
+                for prod in productos:
                     try:
-                        titulo_tag = p.find("a", class_="poly-component__title")
+                        titulo_tag = prod.find("a", class_="poly-component__title")
                         if not titulo_tag:
                             continue
                         titulo = titulo_tag.text.strip()
@@ -64,10 +76,14 @@ def buscar_ofertas():
                         if link_limpio in ya_enviados:
                             continue
 
-                        imagen_tag = p.find("img", class_="poly-component__picture")
-                        imagen_url = imagen_tag.get("src", "") if imagen_tag else ""
+                        imagen_tag = prod.find("img", class_="poly-component__picture")
+                        imagen_url = ""
+                        if imagen_tag:
+                            imagen_url = imagen_tag.get("data-src") or imagen_tag.get("src", "")
+                            if not imagen_url.startswith("http"):
+                                imagen_url = ""
 
-                        precio_tag = p.find("div", class_="poly-price__current")
+                        precio_tag = prod.find("div", class_="poly-price__current")
                         if not precio_tag:
                             continue
                         fraccion = precio_tag.find("span", class_="andes-money-amount__fraction")
@@ -75,7 +91,7 @@ def buscar_ofertas():
                             continue
                         precio = int(fraccion.text.strip().replace(",", "").replace(".", ""))
 
-                        precio_original_tag = p.find("s", class_="andes-money-amount--previous")
+                        precio_original_tag = prod.find("s", class_="andes-money-amount--previous")
                         precio_original = None
                         if precio_original_tag:
                             po = precio_original_tag.find("span", class_="andes-money-amount__fraction")
@@ -83,7 +99,7 @@ def buscar_ofertas():
                                 precio_original = int(po.text.strip().replace(",", "").replace(".", ""))
 
                         descuento = 0
-                        descuento_tag = p.find("span", class_="andes-money-amount__discount")
+                        descuento_tag = prod.find("span", class_="andes-money-amount__discount")
                         if descuento_tag:
                             texto_limpio = ''.join(filter(str.isdigit, descuento_tag.text.strip()))
                             if texto_limpio:
@@ -96,11 +112,11 @@ def buscar_ofertas():
                         if descuento >= DESCUENTO_MINIMO:
                             link_afiliado = agregar_afiliado(link)
                             caption = (
-                                f"📦 {titulo}\n"
+                                f"📦 {html.escape(titulo)}\n"
                                 f"{'De: $' + f'{precio_original:,}' + ' a ' if precio_original else ''}"
                                 f"${precio:,}\n"
                                 f"📉 Descuento: {descuento}%\n"
-                                f"🔗 {link_afiliado}"
+                                f"🔗 {html.escape(link_afiliado)}"
                             )
                             if enviar_foto(caption, imagen_url):
                                 ya_enviados.add(link_limpio)

@@ -1,12 +1,16 @@
 import time, schedule
 from config import INTERVALO_MINUTOS
-from scraper import buscar_ofertas  # ← ya no es buscar_categoria
+from scraper import buscar_ofertas
 from logger import logger
 
 def ronda():
-    logger.info("Escanenado")
-    total = buscar_ofertas()
-    logger.info(f"Ronda completa ofertas {total}")
+    logger.info("Escaneando")
+    try:
+        total = buscar_ofertas()
+        logger.info(f"Ronda completa, ofertas enviadas: {total}")
+    except Exception as e:
+        # Un error en una ronda no debe detener el bot
+        logger.exception(f"Error en la ronda: {e}")
 
 schedule.every().day.at("08:30").do(ronda)
 schedule.every().day.at("10:40").do(ronda)
