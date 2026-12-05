@@ -3,3 +3,4 @@ enviados.json
 bot.log
 __pycache__/
 *.pyc
+debug_pagina*.png
