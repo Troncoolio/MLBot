@@ -22,18 +22,17 @@ jobs:
   ronda:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    # Misma imagen que el Dockerfile: trae Chromium y sus librerías ya instalados
+    # (evita fallos de "playwright install --with-deps" en Ubuntu nuevos).
+    container: mcr.microsoft.com/playwright/python:v1.42.0-jammy
     steps:
-      - uses: actions/checkout@v4
+      - name: Instalar git
+        run: apt-get update -qq && apt-get install -y -qq git
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-          cache: pip
+      - uses: actions/checkout@v5
 
       - name: Instalar dependencias
-        run: |
-          pip install -r requirements.txt
-          python -m playwright install --with-deps chromium
+        run: pip install -r requirements.txt
 
       - name: Ejecutar ronda
         env:
@@ -45,6 +44,7 @@ jobs:
 
       - name: Guardar ofertas ya enviadas
         run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           if git diff --quiet -- ya_enviados.json; then
             echo "Sin cambios"
             exit 0
