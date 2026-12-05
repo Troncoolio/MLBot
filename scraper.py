@@ -61,6 +61,15 @@ def buscar_ofertas():
                 soup = BeautifulSoup(page.content(), "html.parser")
                 productos = soup.find_all("div", class_="poly-card")
                 logger.info(f"  Página {pagina}: {len(productos)} productos")
+                if not productos:
+                    # Diagnóstico: qué página devolvió Mercado Libre realmente
+                    texto = " ".join(soup.get_text(" ").split())[:300]
+                    logger.warning(f"  Sin productos. URL final: {page.url} | Título: {page.title()!r}")
+                    logger.warning(f"  Texto de la página: {texto}")
+                    try:
+                        page.screenshot(path=f"debug_pagina{pagina}.png", full_page=False)
+                    except Exception as e:
+                        logger.warning(f"  No se pudo guardar captura: {e}")
 
                 for prod in productos:
                     try:
