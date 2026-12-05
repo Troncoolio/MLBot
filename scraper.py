@@ -46,6 +46,117 @@ def crear_browser(p):
     context = browser.new_context(locale=locale)
     return browser, context
 
+def extraer_productos(soup):
+    """Lee las tarjetas de producto de una página de ofertas de Mercado Libre."""
+    productos = []
+    for prod in soup.find_all("div", class_="poly-card"):
+        try:
+            titulo_tag = prod.find("a", class_="poly-component__title")
+            if not titulo_tag:
+                continue
+            titulo = titulo_tag.text.strip()
+            link = titulo_tag.get("href", "")
+            if not link:
+                continue
+
+            imagen_tag = prod.find("img", class_="poly-component__picture")
+            imagen_url = ""
+            if imagen_tag:
+                imagen_url = imagen_tag.get("data-src") or imagen_tag.get("src", "")
+                if not imagen_url.startswith("http"):
+                    imagen_url = ""
+
+            precio_tag = prod.find("div", class_="poly-price__current")
+            if not precio_tag:
+                continue
+            fraccion = precio_tag.find("span", class_="andes-money-amount__fraction")
+            if not fraccion:
+                continue
+            precio = int(fraccion.text.strip().replace(",", "").replace(".", ""))
+
+            precio_original = None
+            precio_original_tag = prod.find("s", class_="andes-money-amount--previous")
+            if precio_original_tag:
+                po = precio_original_tag.find("span", class_="andes-money-amount__fraction")
+                if po:
+                    precio_original = int(po.text.strip().replace(",", "").replace(".", ""))
+
+            descuento = 0
+            descuento_tag = prod.find("span", class_="andes-money-amount__discount")
+            if descuento_tag:
+                texto_limpio = "".join(filter(str.isdigit, descuento_tag.text.strip()))
+                if texto_limpio:
+                    descuento = int(texto_limpio)
+            elif precio_original and precio_original > 0:
+                descuento = round(100 - (precio / precio_original * 100))
+
+            productos.append({
+                "titulo": titulo, "link": link, "imagen": imagen_url,
+                "precio": precio, "precio_original": precio_original,
+                "descuento": descuento,
+            })
+        except Exception as e:
+            logger.error(f"Error procesando producto: {e}")
+    return productos
+
+
+def enviar_ofertas(productos, limite):
+    """Envía a Telegram las ofertas nuevas con descuento suficiente. Devuelve cuántas envió."""
+    enviadas = 0
+    for p in productos:
+        if enviadas >= limite:
+            logger.info(f"Limite de {MAX_PRODUCTOS_PER_ROUND}")
+            break
+        link_limpio = p["link"].split("#")[0].split("?")[0]
+        if link_limpio in ya_enviados:
+            continue
+        logger.info(f"    {p['titulo'][:40]} | ${p['precio']:,} | {p['descuento']}% OFF")
+        if p["descuento"] < DESCUENTO_MINIMO:
+            continue
+
+        link_afiliado = agregar_afiliado(p["link"])
+        de = f"De: ${p['precio_original']:,} a " if p["precio_original"] else ""
+        caption = (
+            f"📦 {html.escape(p['titulo'])}\n"
+            f"{de}${p['precio']:,}\n"
+            f"📉 Descuento: {p['descuento']}%\n"
+            f"🔗 {html.escape(link_afiliado)}"
+        )
+        try:
+            ok = enviar_foto(caption, p["imagen"])
+        except Exception as e:
+            logger.error(f"Error enviando a Telegram: {e}")
+            ok = False
+        if ok:
+            ya_enviados.add(link_limpio)
+            guardar_enviados(ya_enviados)
+            logger.info(f"✅ ENVIADO: {p['titulo'][:40]} | {p['descuento']}% OFF")
+            enviadas += 1
+            time.sleep(1)
+    return enviadas
+
+
+def enviar_desde_archivos(rutas, limite=MAX_PRODUCTOS_PER_ROUND):
+    """Modo manual: lee páginas de ofertas guardadas desde el navegador (.html)."""
+    enviadas = 0
+    for ruta in rutas:
+        try:
+            with open(ruta, encoding="utf-8", errors="replace") as f:
+                soup = BeautifulSoup(f.read(), "html.parser")
+        except OSError as e:
+            logger.error(f"No se pudo leer {ruta}: {e}")
+            continue
+        productos = extraer_productos(soup)
+        logger.info(f"{os.path.basename(ruta)}: {len(productos)} productos")
+        if not productos:
+            logger.warning("  No encontré productos. ¿Guardaste la página de ofertas como "
+                           "'Página web, solo HTML' después de bajar hasta el final?")
+        enviadas += enviar_ofertas(productos, limite - enviadas)
+        if enviadas >= limite:
+            break
+    return enviadas
+
+
 def buscar_ofertas():
     ofertas = 0
 
@@ -69,7 +180,7 @@ def buscar_ofertas():
                     page.wait_for_timeout(2000)
 
                 soup = BeautifulSoup(page.content(), "html.parser")
-                productos = soup.find_all("div", class_="poly-card")
+                productos = extraer_productos(soup)
                 logger.info(f"  Página {pagina}: {len(productos)} productos")
                 if not productos:
                     # Diagnóstico: qué página devolvió Mercado Libre realmente
@@ -81,77 +192,9 @@ def buscar_ofertas():
                     except Exception as e:
                         logger.warning(f"  No se pudo guardar captura: {e}")
 
-                for prod in productos:
-                    try:
-                        titulo_tag = prod.find("a", class_="poly-component__title")
-                        if not titulo_tag:
-                            continue
-                        titulo = titulo_tag.text.strip()
-                        link = titulo_tag.get("href", "")
-                        if not link:
-                            continue
-
-                        link_limpio = link.split("#")[0].split("?")[0]
-                        if link_limpio in ya_enviados:
-                            continue
-
-                        imagen_tag = prod.find("img", class_="poly-component__picture")
-                        imagen_url = ""
-                        if imagen_tag:
-                            imagen_url = imagen_tag.get("data-src") or imagen_tag.get("src", "")
-                            if not imagen_url.startswith("http"):
-                                imagen_url = ""
-
-                        precio_tag = prod.find("div", class_="poly-price__current")
-                        if not precio_tag:
-                            continue
-                        fraccion = precio_tag.find("span", class_="andes-money-amount__fraction")
-                        if not fraccion:
-                            continue
-                        precio = int(fraccion.text.strip().replace(",", "").replace(".", ""))
-
-                        precio_original_tag = prod.find("s", class_="andes-money-amount--previous")
-                        precio_original = None
-                        if precio_original_tag:
-                            po = precio_original_tag.find("span", class_="andes-money-amount__fraction")
-                            if po:
-                                precio_original = int(po.text.strip().replace(",", "").replace(".", ""))
-
-                        descuento = 0
-                        descuento_tag = prod.find("span", class_="andes-money-amount__discount")
-                        if descuento_tag:
-                            texto_limpio = ''.join(filter(str.isdigit, descuento_tag.text.strip()))
-                            if texto_limpio:
-                                descuento = int(texto_limpio)
-                        elif precio_original and precio_original > 0:
-                            descuento = round(100 - (precio / precio_original * 100))
-
-                        logger.info(f"    {titulo[:40]} | ${precio:,} | {descuento}% OFF")
-
-                        if descuento >= DESCUENTO_MINIMO:
-                            link_afiliado = agregar_afiliado(link)
-                            caption = (
-                                f"📦 {html.escape(titulo)}\n"
-                                f"{'De: $' + f'{precio_original:,}' + ' a ' if precio_original else ''}"
-                                f"${precio:,}\n"
-                                f"📉 Descuento: {descuento}%\n"
-                                f"🔗 {html.escape(link_afiliado)}"
-                            )
-                            if enviar_foto(caption, imagen_url):
-                                ya_enviados.add(link_limpio)
-                                guardar_enviados(ya_enviados)
-                                logger.info(f"✅ ENVIADO: {titulo[:40]} | {descuento}% OFF")
-                                ofertas += 1
-                                time.sleep(1)
-
-                                if ofertas >= MAX_PRODUCTOS_PER_ROUND:
-                                    logger.info(f"Limite de {MAX_PRODUCTOS_PER_ROUND}")
-                                    return ofertas
-
-                    except Exception as e:
-                        logger.error(f"Error procesando producto: {e}")
-                        continue
-
+                ofertas += enviar_ofertas(productos, MAX_PRODUCTOS_PER_ROUND - ofertas)
+                if ofertas >= MAX_PRODUCTOS_PER_ROUND:
+                    break
                 time.sleep(3)
 
         except Exception as e:

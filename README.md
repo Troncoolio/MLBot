@@ -17,31 +17,35 @@ Language: Python
 
 Core Concepts: HTML parsing, DOM traversal, and automation workflows.
 
-## Correr el bot en una Mac (gratis)
+## Uso en Mac (modo manual)
 
-Mercado Libre bloquea a los servidores en la nube (GitHub, AWS, Oracle…), así que el bot corre en tu Mac con tu internet de casa.
+Mercado Libre responde con verificación de cuenta o captcha a los navegadores automatizados, así que tú abres las ofertas y el bot se encarga del resto: filtra por descuento, evita repetidas, arma el link de afiliado y envía a Telegram.
 
-1. Descarga el repo **fuera** de Documentos, Escritorio y Descargas (macOS bloquea ahí las tareas programadas):
-   ```bash
-   cd ~ && git clone https://github.com/Troncoolio/MLBot.git && cd MLBot
-   ```
-2. Instala y programa el bot (te pedirá el token y el CHAT_ID la primera vez):
-   ```bash
-   bash mac/instalar.sh
-   ```
-3. Pruébalo sin esperar al horario:
-   ```bash
-   launchctl kickstart gui/$(id -u)/com.mlbot.ofertas
-   ```
+**Instalar (una sola vez).** Descarga el repo fuera de Documentos, Escritorio y Descargas:
+```bash
+cd ~ && git clone https://github.com/Troncoolio/MLBot.git && cd MLBot
+```
+```bash
+bash mac/instalar.sh
+```
 
-Corre solo a las 08:30, 10:40, 12:50, 13:30, 19:30 y 22:25 (hora de la Mac). Si la Mac está dormida a esa hora, la ronda se ejecuta al despertar; si está apagada, se salta.
+**Cada vez que quieras enviar ofertas:**
+1. En Chrome abre https://www.mercadolibre.com.mx/ofertas y baja hasta el final para que carguen todas.
+2. Guarda con **Cmd+S** y elige el formato **"Página web, solo HTML"**. Si eliges "completa", las imágenes no se envían.
+3. En la Terminal, dentro de `~/MLBot`:
+   ```bash
+   bash mac/enviar.sh
+   ```
+   Toma el `.html` más reciente de Descargas o Escritorio. También puedes pasarle archivos: `bash mac/enviar.sh pagina1.html pagina2.html`.
+
+Envía hasta 10 ofertas por vez (`MAX_PRODUCTOS_PER_ROUND` en `config.py`). Las que ya se enviaron quedan en `enviados.json` y no se repiten.
 
 - Registro: `tail -f bot.log`
 - Actualizar: `git pull && bash mac/instalar.sh`
-- Quitar la tarea: `bash mac/desinstalar.sh`
+- Rondas automáticas con el navegador (hoy topan con captcha): `bash mac/instalar.sh --programar`; para quitarlas, `bash mac/desinstalar.sh`
 
 ## GitHub Actions
 
 El workflow `.github/workflows/bot.yml` sigue disponible para correrlo a mano (**Actions → MLBot ofertas → Run workflow**), pero su horario está desactivado porque Mercado Libre bloquea a GitHub.
 
-Una sola ronda: `python main.py --once` · modo continuo: `python main.py`.
+Una sola ronda: `python main.py --once` · modo continuo: `python main.py` · desde archivos: `python main.py --archivo pagina.html`.

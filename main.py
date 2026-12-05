@@ -1,6 +1,6 @@
 import sys, time, schedule
 from config import INTERVALO_MINUTOS
-from scraper import buscar_ofertas
+from scraper import buscar_ofertas, enviar_desde_archivos
 from logger import logger
 
 def ronda():
@@ -11,6 +11,15 @@ def ronda():
     except Exception as e:
         # Un error en una ronda no debe detener el bot
         logger.exception(f"Error en la ronda: {e}")
+
+# Modo manual: python main.py --archivo ofertas.html [otra.html ...]
+if "--archivo" in sys.argv:
+    rutas = sys.argv[sys.argv.index("--archivo") + 1:]
+    if not rutas:
+        sys.exit("Uso: python main.py --archivo pagina_guardada.html")
+    total = enviar_desde_archivos(rutas)
+    logger.info(f"Listo, ofertas enviadas: {total}")
+    sys.exit(0)
 
 # Modo una sola ronda (GitHub Actions / cron): python main.py --once
 if "--once" in sys.argv:
