@@ -11,29 +11,39 @@ from logger import logger
 
 ya_enviados = cargar_enviados()
 
+CHROME_MAC = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+PERFIL_DIR = os.getenv("PERFIL_DIR", os.path.join(os.path.dirname(os.path.abspath(__file__)), "perfil_navegador"))
+
+
 def crear_browser(p):
+    """Devuelve (browser, context). browser es None con perfil persistente."""
     # Headless por defecto (servidores sin pantalla). HEADLESS=0 para ver el navegador.
     headless = os.getenv("HEADLESS", "1").lower() not in ("0", "false", "no")
-    opciones = {}
-    # Solo usa un Chromium del sistema si se indica explícitamente y existe;
-    # si no, usa el Chromium que instala Playwright.
+    opciones = {
+        "headless": headless,
+        "locale": "es-MX",
+        "args": ["--lang=es-MX"],
+    }
+
+    # Navegador: CHROMIUM_PATH si se indica; si no, Google Chrome instalado
+    # (se parece más a un navegador normal); si no hay, el Chromium de Playwright.
     chromium_path = os.getenv("CHROMIUM_PATH")
     if chromium_path and os.path.exists(chromium_path):
         opciones["executable_path"] = chromium_path
-    browser = p.chromium.launch(
-        headless=headless,
-        **opciones,
-        args=[
-            "--no-sandbox",
-            "--disable-dev-shm-usage",
-            "--disable-blink-features=AutomationControlled",
-            "--lang=es-MX"
-        ]
-    )
-    context = browser.new_context(
-        user_agent="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
-        locale="es-MX"
-    )
+    elif os.getenv("USAR_CHROME", "1") != "0" and os.path.exists(CHROME_MAC):
+        opciones["channel"] = "chrome"
+
+    # Sin user_agent falso: uno que no coincide con la versión real delata al bot.
+    if os.getenv("PERFIL_PERSISTENTE", "1") != "0":
+        # Perfil propio que conserva cookies entre rondas.
+        os.makedirs(PERFIL_DIR, exist_ok=True)
+        context = p.chromium.launch_persistent_context(PERFIL_DIR, **opciones)
+        logger.info(f"Navegador: {opciones.get('channel') or opciones.get('executable_path') or 'chromium de Playwright'} (perfil persistente)")
+        return None, context
+
+    locale = opciones.pop("locale")
+    browser = p.chromium.launch(**opciones)
+    context = browser.new_context(locale=locale)
     return browser, context
 
 def buscar_ofertas():
@@ -45,7 +55,7 @@ def buscar_ofertas():
         except Exception as e:
             logger.error(f"No se pudo iniciar el navegador: {e}")
             return ofertas
-        page = context.new_page()
+        page = context.pages[0] if context.pages else context.new_page()
 
         try:
             for pagina in range(1, 6):
@@ -147,6 +157,8 @@ def buscar_ofertas():
         except Exception as e:
             logger.error(f"Error general: {e}")
         finally:
-            browser.close()
+            context.close()
+            if browser:
+                browser.close()
 
     return ofertas
