@@ -17,16 +17,31 @@ Language: Python
 
 Core Concepts: HTML parsing, DOM traversal, and automation workflows.
 
-## Despliegue gratuito (GitHub Actions)
+## Correr el bot en una Mac (gratis)
 
-El bot corre solo con GitHub Actions (`.github/workflows/bot.yml`), 6 veces al día en hora de México. No necesita servidor.
+Mercado Libre bloquea a los servidores en la nube (GitHub, AWS, Oracle…), así que el bot corre en tu Mac con tu internet de casa.
 
-1. En el repo: **Settings → Secrets and variables → Actions → New repository secret** y agrega:
-   - `TOKEN_TELEGRAM`: token del bot de Telegram
-   - `CHAT_ID`: id del canal/chat
-   - `MATT_TOOL` (opcional)
-2. **Actions → MLBot ofertas → Run workflow** para probarlo a mano.
+1. Descarga el repo **fuera** de Documentos, Escritorio y Descargas (macOS bloquea ahí las tareas programadas):
+   ```bash
+   cd ~ && git clone https://github.com/Troncoolio/MLBot.git && cd MLBot
+   ```
+2. Instala y programa el bot (te pedirá el token y el CHAT_ID la primera vez):
+   ```bash
+   bash mac/instalar.sh
+   ```
+3. Pruébalo sin esperar al horario:
+   ```bash
+   launchctl kickstart gui/$(id -u)/com.mlbot.ofertas
+   ```
 
-Las ofertas ya enviadas se guardan en `ya_enviados.json` (el workflow lo actualiza en cada ronda).
+Corre solo a las 08:30, 10:40, 12:50, 13:30, 19:30 y 22:25 (hora de la Mac). Si la Mac está dormida a esa hora, la ronda se ejecuta al despertar; si está apagada, se salta.
 
-Para correrlo localmente en modo continuo: `python main.py` · una sola ronda: `python main.py --once`.
+- Registro: `tail -f bot.log`
+- Actualizar: `git pull && bash mac/instalar.sh`
+- Quitar la tarea: `bash mac/desinstalar.sh`
+
+## GitHub Actions
+
+El workflow `.github/workflows/bot.yml` sigue disponible para correrlo a mano (**Actions → MLBot ofertas → Run workflow**), pero su horario está desactivado porque Mercado Libre bloquea a GitHub.
+
+Una sola ronda: `python main.py --once` · modo continuo: `python main.py`.
