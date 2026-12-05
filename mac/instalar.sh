@@ -38,6 +38,22 @@ echo "🐍 Usando $PY ($("$PY" --version))"
 [ -d "$VENV" ] || "$PY" -m venv "$VENV"
 "$VENV/bin/pip" install -q --upgrade pip
 "$VENV/bin/pip" install -q -r "$REPO/requirements.txt"
+
+# Las versiones nuevas de Playwright no corren en macOS antiguos
+# ("Symbol not found ... libc++"). Si falla, se prueban versiones anteriores.
+playwright_ok() { "$VENV/bin/python" -m playwright --version >/dev/null 2>&1; }
+if ! playwright_ok; then
+  for v in 1.48.2 1.42.0; do
+    echo "⚠️  Playwright no funciona en este macOS, probando la versión $v..."
+    if "$VENV/bin/pip" install -q "playwright==$v" && playwright_ok; then break; fi
+  done
+fi
+if ! playwright_ok; then
+  echo "❌ Ninguna versión de Playwright funcionó en este macOS ($(sw_vers -productVersion 2>/dev/null))."
+  echo "   Copia este mensaje y el error de arriba para revisarlo."
+  exit 1
+fi
+echo "🎭 $("$VENV/bin/python" -m playwright --version)"
 "$VENV/bin/python" -m playwright install chromium
 
 # 3. Archivo .env con los datos de Telegram
