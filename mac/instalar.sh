@@ -1,7 +1,9 @@
 #!/bin/bash
-# Instala MLBot en una Mac y lo programa para que corra solo
-# a las 08:30, 10:40, 12:50, 13:30, 19:30 y 22:25 (hora de la Mac).
-# Uso:  bash mac/instalar.sh
+# Instala MLBot en una Mac.
+#   bash mac/instalar.sh              -> instala (para usar mac/enviar.sh)
+#   bash mac/instalar.sh --programar  -> además programa rondas automáticas a las
+#       08:30, 10:40, 12:50, 13:30, 19:30 y 22:25. OJO: hoy Mercado Libre responde
+#       con verificación/captcha a los navegadores automatizados.
 set -euo pipefail
 
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
@@ -67,6 +69,15 @@ if [ ! -f "$REPO/.env" ] || ! grep -q '^TOKEN_TELEGRAM=.' "$REPO/.env" || ! grep
     echo "CHAT_ID=$CHAT"
   } > "$REPO/.env"
   chmod 600 "$REPO/.env"
+fi
+
+if [ "${1:-}" != "--programar" ]; then
+  echo
+  echo "✅ Instalado. Para enviar ofertas:"
+  echo "   1. En Chrome abre https://www.mercadolibre.com.mx/ofertas y baja hasta el final."
+  echo "   2. Guarda con Cmd+S, formato \"Página web, solo HTML\"."
+  echo "   3. Corre:  bash mac/enviar.sh"
+  exit 0
 fi
 
 # 4. Tarea programada (launchd). Si la Mac está dormida a la hora,
